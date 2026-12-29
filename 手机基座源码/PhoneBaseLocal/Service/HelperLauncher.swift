@@ -172,7 +172,7 @@ enum HelperLauncher {
     static func cullSiblingHelpers() {
         gate.lock()
         defer { gate.unlock() }
-        guard BaseRuntime.shared.isRunning, !ServeIntent.handingOff, !UpdateMarker.exists else { return }
+        guard !ServeIntent.handingOff, !UpdateMarker.exists else { return }
         let before = PortOccupancy.listProcessNames().filter {
             $0.pid != getpid() && isHelperName($0.name)
         }
@@ -521,3 +521,4 @@ enum HelperLauncher {
         for p in arr where p != nil { free(p) }
     }
 }
+
