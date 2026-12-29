@@ -2,131 +2,130 @@ name: Build tipa
 
 on:
   workflow_dispatch:
-     inputs:
+    inputs:
       version:
-        description:  "optional fixed version (skip auto +1); leav e empty to bump patch"
-        required: fals e
+        description: "optional fixed version (skip auto +1); leave empty to bump patch"
+        required: false
         default: ""
   push:
-    branches: [ main]
+    branches: [main]
     paths:
-      - "手机基座源码/ **"
-      - ".github/workflows/build-tipa.yml "
+      - "手机基座源码/**"
+      - ".github/workflows/build-tipa.yml"
 
 permissions:
   contents: write
 
 jobs:
-  ti pa:
+  tipa:
     name: macOS tipa
-    runs-on: macos-1 4-intel
+    runs-on: macos-14
     steps:
       - name: Checkout
-         uses: actions/checkout@v4
+        uses: actions/checkout@v4
 
-      - name:  Bump version
+      - name: Bump version
         id: ver
         run: |
-           set -euo pipefail
-          chmod + x 手机基座源码/scripts/bump-version.sh
-           INPUT="${{ github.event.inputs.vers ion }}"
-          if [[ -n "${INPUT}" ]]; the n
+          set -euo pipefail
+          chmod +x 手机基座源码/scripts/bump-version.sh
+          INPUT="${{ github.event.inputs.version }}"
+          if [[ -n "${INPUT}" ]]; then
             export VERSION="$INPUT"
-             export BUMP=0
+            export BUMP=0
           else
-             unset VERSION || true
-            export BUM P=1
+            unset VERSION || true
+            export BUMP=1
           fi
-          手机基座源码 /scripts/bump-version.sh
-          echo "bump ed to $(tr -d '[:space:]' < 手机基座源� �/VERSION)"
+          手机基座源码/scripts/bump-version.sh
+          echo "bumped to $(tr -d '[:space:]' < 手机基座源码/VERSION)"
 
-      - name: PhoneBase stabilit y regression
-        run: bash 手机基座� �码/scripts/test-stability.sh
+      - name: PhoneBase stability regression
+        run: bash 手机基座源码/scripts/test-stability.sh
 
-      - name:  Install tools
+      - name: Install tools
         run: |
-          set - euo pipefail
-          # 打包用系统 code sign 做 adhoc 签名，ldid 实际未被使� ��。
-          # Intel runner 上装 ldid � �拖入 openssl@3 源码编译，而预置镜 像里
-          # openssl@1.1 占着 /usr/lo cal/bin/openssl，brew link 冲突导致整� �退出 1。
-          brew unlink openssl@1. 1 2>/dev/null || true
-          brew install  xcodegen
-          command -v xcodegen && xco degen --version
+          set -euo pipefail
+          # 打包用系统 codesign 做 adhoc 签名，ldid 实际未被使用。
+          # Intel runner 上装 ldid 会拖入 openssl@3 源码编译，而预置镜像里
+          # openssl@1.1 占着 /usr/local/bin/openssl，brew link 冲突导致整步退出 1。
+          brew unlink openssl@1.1 2>/dev/null || true
+          brew install xcodegen
+          command -v xcodegen && xcodegen --version
 
       - name: Select Xcode
-         run: |
-          sudo xcode-select -s  /Applications/Xcode.app/Contents/Developer
-           xcodebuild -version
+        run: |
+          sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+          xcodebuild -version
 
-      - name: Ge nerate Xcode project
-        working-director y: 手机基座源码
-        run: xcodegen g enerate
+      - name: Generate Xcode project
+        working-directory: 手机基座源码
+        run: xcodegen generate
 
       - name: Build unsigned
-         working-directory: 手机基座源码
-         run: |
+        working-directory: 手机基座源码
+        run: |
           set -euo pipefail
-           xcodebuild \
-            -project IOSYunKon gBase.xcodeproj \
-            -scheme IOSYunK ongBase \
-            -configuration Release  \
+          xcodebuild \
+            -project IOSYunKongBase.xcodeproj \
+            -scheme IOSYunKongBase \
+            -configuration Release \
             -sdk iphoneos \
-            -de rivedDataPath build \
-            -destinatio n 'generic/platform=iOS' \
-            CODE_S IGNING_ALLOWED=NO \
-            CODE_SIGNING_ REQUIRED=NO \
-            CODE_SIGN_IDENTITY= "" \
+            -derivedDataPath build \
+            -destination 'generic/platform=iOS' \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
             DEVELOPMENT_TEAM="" \
-             ONLY_ACTIVE_ARCH=NO \
-            build 
+            ONLY_ACTIVE_ARCH=NO \
+            build
 
       - name: Pack tipa
         id: pack
-         env:
-          DERIVED_DATA: ${{ github .workspace }}/手机基座源码/build
-         run: |
-          set -euo pipefail
-           chmod +x 手机基座源码/scripts/pack-ti pa.sh
-          手机基座源码/scripts/pa ck-tipa.sh "${{ github.workspace }}/手机基 座"
-          echo "packed $(tr -d '[:space: ]' < 手机基座源码/VERSION)"
-
-      - na me: Upload artifact
-        uses: actions/upl oad-artifact@v4
-        with:
-          name:  IOS投屏-${{ steps.ver.outputs.version }}-t ipa
-          path: 手机基座/*.tipa
-           if-no-files-found: error
-
-      - name:  Commit version bump
-        if: github.ref ==  'refs/heads/main'
+        env:
+          DERIVED_DATA: ${{ github.workspace }}/手机基座源码/build
         run: |
-          s et -euo pipefail
-          V="${{ steps.ver.o utputs.version }}"
-          git add 手机� �座源码/VERSION 手机基座源码/project .yml || true
-          if git diff --cached - -quiet; then
-            echo "no version fil e changes"
+          set -euo pipefail
+          chmod +x 手机基座源码/scripts/pack-tipa.sh
+          手机基座源码/scripts/pack-tipa.sh "${{ github.workspace }}/手机基座"
+          echo "packed $(tr -d '[:space:]' < 手机基座源码/VERSION)"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: IOS投屏-${{ steps.ver.outputs.version }}-tipa
+          path: 手机基座/*.tipa
+          if-no-files-found: error
+
+      - name: Commit version bump
+        if: github.ref == 'refs/heads/main'
+        run: |
+          set -euo pipefail
+          V="${{ steps.ver.outputs.version }}"
+          git add 手机基座源码/VERSION 手机基座源码/project.yml || true
+          if git diff --cached --quiet; then
+            echo "no version file changes"
             exit 0
           fi
-           git -c user.name="github-actions[bot] " -c user.email="41898282+github-actions[bot] @users.noreply.github.com" \
-            comm it -m "chore: tipa ${V} [skip ci]"
-           git push origin HEAD:main
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "chore: tipa ${V} [skip ci]"
+          git push origin HEAD:main
 
-      - name: GitH ub Release
-        if: github.ref == 'refs/he ads/main'
+      - name: GitHub Release
+        if: github.ref == 'refs/heads/main'
         continue-on-error: true
-         env:
-          GH_TOKEN: ${{ secrets.GIT HUB_TOKEN }}
-          VERSION: ${{ steps.ver .outputs.version }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.ver.outputs.version }}
         run: |
-           set -euo pipefail
-          TAG="tipa-v${VERS ION}"
-          TIPA=$(ls 手机基座/*.tipa  | head -n1)
-          # GitHub Release 对� �文文件名会乱码，发布用 ASCII 名� ��产物里仍保留 IOS投屏-*.tipa
-           REL="手机基座/IOSTouPing-${VERSION}.ti pa"
+          set -euo pipefail
+          TAG="tipa-v${VERSION}"
+          TIPA=$(ls 手机基座/*.tipa | head -n1)
+          # GitHub Release 对中文文件名会乱码，发布用 ASCII 名；产物里仍保留 IOS投屏-*.tipa
+          REL="手机基座/IOSTouPing-${VERSION}.tipa"
           cp "$TIPA" "$REL"
-          if  gh release view "$TAG" >/dev/null 2>&1; then
-             gh release upload "$TAG" "$REL" - -clobber
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$REL" --clobber
           else
-            gh releas e create "$TAG" "$REL" --title "$TAG" --notes  "IOS投屏 tipa ${VERSION}"
+            gh release create "$TAG" "$REL" --title "$TAG" --notes "IOS投屏 tipa ${VERSION}"
           fi
- 
