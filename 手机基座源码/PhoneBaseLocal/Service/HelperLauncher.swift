@@ -364,6 +364,10 @@ enum HelperLauncher {
                 AppRunLog.shared.append("装后 Helper 存活 pid=\(pid)（root 无 UIKit，只负责拉起）")
                 return true
             }
+            if UpdateMarker.exists {
+                AppRunLog.shared.append("装后 Helper 被安装流程接管 pid=\(pid)，保留交接标记")
+                return true
+            }
             AppRunLog.shared.append("装后 Helper 立刻退出 pid=\(pid)，武装失败")
             return false
         }
@@ -521,4 +525,5 @@ enum HelperLauncher {
         for p in arr where p != nil { free(p) }
     }
 }
+
 
