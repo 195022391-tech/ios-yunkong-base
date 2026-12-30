@@ -213,6 +213,13 @@ final class BaseRuntime {
             guard let self, self.isRunning else { return }
             self.publisher.samplePowerState()
             let health = self.publisher.videoHealth
+            // 空闲时 capture=off 是预期状态，不参与 stalled 判断，也不触发重建采集。
+            // 只有存在视频客户端时才运行 video-health 恢复逻辑。
+            let clients = health["clients"] as? Int ?? 0
+            guard clients > 0, (health["state"] as? String) != "idle" else {
+                self.diagnostics.resetIdle()
+                return
+            }
             let action = self.diagnostics.sample(health)
             guard let epoch = health["epoch"] as? Int else { return }
             for key in action.encoders {
@@ -1089,6 +1096,15 @@ private final class StreamDiagnostics {
         AppRunLog.shared.append("video-health · \(event)")
     }
 
+    func resetIdle() {
+        lock.lock()
+        defer { lock.unlock() }
+        previous = nil
+        previousMissing = false
+        previousLanes.removeAll()
+        lastState = "idle"
+    }
+
     func noteAttempt(capture: Bool) {
         lock.lock()
         defer { lock.unlock() }
@@ -1168,6 +1184,7 @@ private final class StreamDiagnostics {
         return result
     }
 }
+
 
 
 
