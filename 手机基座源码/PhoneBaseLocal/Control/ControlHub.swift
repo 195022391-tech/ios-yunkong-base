@@ -337,6 +337,24 @@ final class ControlHub {
                     if let session { self.ack(session, seq: seq, ok: false, error: "open failed") }
                 }
             }
+        case "install-ipa":
+            // Generic IPA install from the LAN. Unlike the base-package
+            // update path above, do not arm the post-update watchdog.
+            let seq = intVal(obj["seq"]) ?? 0
+            let raw = (obj["url"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard raw.utf8.count <= 8192, let url = URL(string: raw),
+                  (url.scheme ?? "").lowercased() == "apple-magnifier",
+                  Self.allowedOpenURL(url) else {
+                ack(session, seq: seq, ok: false, error: "bad install url")
+                return
+            }
+            TipaSelfUpdate.openTrollStore(url: url) { [weak self, weak session] ok in
+                guard let self else { return }
+                AppRunLog.shared.append(ok ? "控制通道发起 IPA 安装" : "控制通道发起 IPA 安装失败")
+                if let session {
+                    self.ack(session, seq: seq, ok: ok, error: ok ? nil : "open failed")
+                }
+            }
         default:
             break
         }
