@@ -30,12 +30,20 @@ final class HelperSupervisor {
         var armed = false
         var pullWindows = 0
         var cullTicks = 0
+        let rootHelper = getuid() == 0
         NSLog(
             "[HelperSupervisor] watch parent=%d marker=%d expect=%@",
             parent, UpdateMarker.exists ? 1 : 0, ProcessRole.expectVersion
         )
         while true {
             autoreleasepool {
+                // root Helper 只服务于一次装后交接。标记清除代表 mobile Helper
+                // 已经接管 11019；root 进程必须退出，否则 mobile 侧无权清理它。
+                if rootHelper && !UpdateMarker.exists {
+                    AppRunLog.shared.append("Root Helper 交接完成，退出清理")
+                    AppRunLog.shared.flush()
+                    exit(0)
+                }
                 let shouldArm = UpdateMarker.exists
                 if shouldArm && !armed {
                     armed = true
