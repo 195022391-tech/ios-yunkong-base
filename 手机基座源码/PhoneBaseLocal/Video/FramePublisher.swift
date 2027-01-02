@@ -178,7 +178,14 @@ final class FramePublisher {
     }
 
     func attach(_ session: WebSocketSession, profile: VideoStreamProfile? = nil) {
-        let requested = profile ?? VideoSettingsStore.shared.defaults
+        let raw = profile ?? VideoSettingsStore.shared.defaults
+        // 大窗固定前景档 30fps/3Mbps；墙预览继续使用独立 wall 档位。
+        let requested = raw.isWall ? raw : VideoStreamProfile(
+            profile: "foreground",
+            maxDimension: raw.maxDimension,
+            frameRate: 30,
+            bitrateBps: max(3_000_000, raw.bitrateBps)
+        )
         lock.lock()
         let client = Client(session: session, profile: requested)
         let p = requested.limitedForPressure(VideoSettingsStore.shared.isPressureTrimmed)
@@ -550,10 +557,13 @@ final class FramePublisher {
     }
 
     // sendBinary 成功只代表本机套接字写完，无法证明电脑已解码。
-    var videoHealth: [String: Any] {
-        guard lock.`try`() else { return ["state": "busy"] }
+    // capturing=false（capture=off）时不得报 capture-stalled：无客户端或主动关采集都是预期空闲。
+    func videoHealth(capturing: Bool = true) -> [String: Any] {
+        guard lock.`try`() else { return ["state": "busy", "clients": 0, "capturing": capturing] }
         defer { lock.unlock() }
-        guard !clients.isEmpty else { return ["state": "idle", "clients": 0] }
+        guard !clients.isEmpty else {
+            return ["state": "idle", "clients": 0, "capturing": capturing]
+        }
         let now = ProcessInfo.processInfo.systemUptime
         let focus = clients.contains { !$0.profile.isWall }
         var streams: [[String: Any]] = []
@@ -566,6 +576,7 @@ final class FramePublisher {
             func recent(_ t: TimeInterval) -> Bool { t >= client.attachedAt && now - t < 5 }
             let state: String
             if focus && client.profile.isWall { state = "parked" }
+            else if !capturing { state = "idle" }
             else if now - client.attachedAt < 5 && client.lastWrite == 0 { state = "starting" }
             else if recent(lastCaptureFailure) && lastCaptureFailure >= lastInput - 0.1 { state = "capture-errors" }
             else if !recent(lastInput) { state = "capture-stalled" }
@@ -583,8 +594,11 @@ final class FramePublisher {
             ])
         }
         return ["state": states.sorted().joined(separator: ","), "clients": clients.count, "streams": streams,
-                "epoch": audienceEpoch, "captured": capturedCount, "encoded": encodedCount, "written": writtenCount]
+                "epoch": audienceEpoch, "captured": capturedCount, "encoded": encodedCount, "written": writtenCount,
+                "capturing": capturing]
     }
+
+    var videoHealth: [String: Any] { videoHealth(capturing: true) }
 
     func applyDefaultsFromSettings() {
         let d = VideoSettingsStore.shared.defaults
@@ -592,7 +606,8 @@ final class FramePublisher {
         var needRecycle = false
         let pressure = VideoSettingsStore.shared.isPressureTrimmed
         for c in clients {
-            let next = c.requested.isWall ? c.requested.limitedForPressure(pressure) : d.limitedForPressure(pressure)
+            let fg = VideoStreamProfile(profile: "foreground", maxDimension: d.maxDimension, frameRate: 30, bitrateBps: max(3_000_000, d.bitrateBps))
+            let next = c.requested.isWall ? c.requested.limitedForPressure(pressure) : fg.limitedForPressure(pressure)
             if c.profile.key != next.key { needRecycle = true }
             c.profile = next
         }
@@ -613,7 +628,8 @@ final class FramePublisher {
                 let br = max(400_000, lane.profile.bitrateBps * permille / 1000)
                 lane.encoder.updateRate(bitrateBps: br, frameRate: lane.profile.frameRate)
             } else {
-                lane.encoder.updateRate(bitrateBps: d.bitrateBps, frameRate: d.frameRate)
+                // 前景大窗不跟随墙流 ABR 降码率，固定 30fps/3Mbps。
+                lane.encoder.updateRate(bitrateBps: max(3_000_000, d.bitrateBps), frameRate: 30)
             }
         }
     }
@@ -827,3 +843,4 @@ enum PixelBufferScaler {
         return st == kCVReturnSuccess ? dst : nil
     }
 }
+

@@ -10,7 +10,7 @@ struct VideoStreamProfile: Hashable {
     /// 默认采用低内存档，避免投屏与游戏同时运行时触发系统内存回收。
     static let foregroundDefault = VideoStreamProfile(
         profile: "foreground",
-        maxDimension: 720,
+        maxDimension: 0,
         frameRate: 30,
         bitrateBps: 3_000_000
     )
@@ -387,6 +387,7 @@ struct WallIdleFilter {
         return false
     }
 }
+
 
 
 
